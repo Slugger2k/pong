@@ -2,15 +2,26 @@ import pygame
 import sys
 from pygame import *
 from game_logic import PongGame
+from config_manager import get_config
 
 
 class PongUI:
     """UI-Komponente für das Pong-Spiel"""
     
-    def __init__(self, width: int = 600, height: int = 400):
+    def __init__(self, width: int = None, height: int = None):
         pygame.init()
-        self.width = width
-        self.height = height
+        
+        # Konfiguration laden
+        config = get_config()
+        ui_config = config.get_ui_config()
+        
+        # UI-Einstellungen aus Konfiguration verwenden
+        self.width = width or ui_config.get('window_width', 600)
+        self.height = height or ui_config.get('window_height', 400)
+        self.target_fps = ui_config.get('fps', 60)
+        self.show_fps = ui_config.get('show_fps', True)
+        self.show_score = ui_config.get('show_score', True)
+        
         self.fps = pygame.time.Clock()
         
         # Farben
@@ -32,7 +43,12 @@ class PongUI:
         pygame.display.set_caption("Pong - Mensch vs Mensch")
         
         # Game Logic
-        self.game = PongGame(width, height)
+        self.game = PongGame(self.width, self.height)
+        
+        # FPS-Zähler
+        self.fps_counter = 0
+        self.fps_timer = 0
+        self.current_fps = 0
     
     def draw_field(self) -> None:
         """Zeichnet das Spielfeld"""
@@ -96,6 +112,9 @@ class PongUI:
     
     def draw_scores(self) -> None:
         """Zeichnet die Punktestände"""
+        if not self.show_score:
+            return
+            
         myfont1 = pygame.font.SysFont("Comic Sans MS", 20)
         label1 = myfont1.render("Spieler 1: " + str(self.game.l_score), 1, self.YELLOW)
         self.window.blit(label1, (50, 20))
@@ -104,12 +123,22 @@ class PongUI:
         label2 = myfont2.render("Spieler 2: " + str(self.game.r_score), 1, self.YELLOW)
         self.window.blit(label2, (470, 20))
     
+    def draw_fps(self) -> None:
+        """Zeichnet die FPS-Anzeige"""
+        if not self.show_fps:
+            return
+            
+        myfont = pygame.font.SysFont("Comic Sans MS", 16)
+        fps_text = myfont.render(f"FPS: {self.current_fps}", 1, self.WHITE)
+        self.window.blit(fps_text, (10, self.height - 30))
+    
     def draw(self) -> None:
         """Zeichnet das komplette Spiel"""
         self.draw_field()
         self.draw_ball()
         self.draw_paddles()
         self.draw_scores()
+        self.draw_fps()
     
     def handle_keydown(self, event) -> None:
         """Behandelt Tastendruck-Events"""
@@ -155,7 +184,17 @@ class PongUI:
             
             # Display aktualisieren
             pygame.display.update()
-            self.fps.tick(60)
+            
+            # FPS berechnen und begrenzen
+            self.fps_counter += 1
+            self.fps_timer += self.fps.get_time()
+            
+            if self.fps_timer >= 1000:  # Jede Sekunde
+                self.current_fps = self.fps_counter
+                self.fps_counter = 0
+                self.fps_timer = 0
+            
+            self.fps.tick(self.target_fps)
         
         # Aufräumen
         pygame.display.quit()

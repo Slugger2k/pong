@@ -3,21 +3,52 @@
 UI für das Pong-Spiel mit RL-Agent
 """
 
+from time import sleep
 import pygame
 import sys
 import numpy as np
 from pygame import *
-from stable_baselines3 import PPO
+from stable_baselines3 import PPO, A2C, DQN
 from pong_env import PongEnv
+from config_manager import get_config
+
+
+def load_model_with_auto_detection(model_path):
+    """Lädt ein Modell und erkennt automatisch den Algorithmus"""
+    try:
+        # Versuche zuerst PPO
+        return PPO.load(model_path)
+    except Exception as e1:
+        try:
+            # Versuche A2C
+            return A2C.load(model_path)
+        except Exception as e2:
+            try:
+                # Versuche DQN
+                return DQN.load(model_path)
+            except Exception as e3:
+                # Wenn alle fehlschlagen, gib den ursprünglichen Fehler zurück
+                raise e1
 
 
 class PongRLUI:
     """UI-Komponente für das Pong-Spiel mit RL-Agent"""
     
-    def __init__(self, model_path="pong_agent_final", width: int = 600, height: int = 400, opponent_model_path=None):
+    def __init__(self, model_path="pong_agent_final", width: int = None, height: int = None, opponent_model_path=None):
         pygame.init()
-        self.width = width
-        self.height = height
+        
+        # Konfiguration laden
+        config = get_config()
+        ui_config = config.get_ui_config()
+        
+        # UI-Einstellungen aus Konfiguration verwenden
+        self.width = width or ui_config.get('window_width', 600)
+        self.height = height or ui_config.get('window_height', 400)
+        self.target_fps = ui_config.get('fps', 60)
+        self.show_fps = ui_config.get('show_fps', True)
+        self.show_score = ui_config.get('show_score', True)
+        self.show_algorithm = ui_config.get('show_algorithm', True)
+        
         self.fps = pygame.time.Clock()
         
         # Farben
@@ -58,7 +89,7 @@ class PongRLUI:
             # ai_vs_ai Modus: Beide Modelle werden geladen
             actual_opponent_model_path = opponent_model_path
             try:
-                self.model = PPO.load(model_path)
+                self.model = load_model_with_auto_detection(model_path)
                 print(f"RL-Agent für Paddle 2 erfolgreich aus {model_path} geladen")
                 self.auto_play = True  # AI steuert Paddle 2
             except Exception as e:
@@ -68,7 +99,7 @@ class PongRLUI:
                 self.auto_play = False  # Fallback zu Mensch vs AI
         
         # Umgebung erstellen mit dem korrekten Gegner-Modell
-        self.env = PongEnv(width, height, opponent_model_path=actual_opponent_model_path)
+        self.env = PongEnv(self.width, self.height, opponent_model_path=actual_opponent_model_path)
         self.observation = None
         self.total_reward = 0
         self.episode_steps = 0
@@ -80,6 +111,25 @@ class PongRLUI:
         self.episodes_played = 0
         self.total_wins = 0
         
+        # FPS-Zähler
+        self.fps_counter = 0
+        self.fps_timer = 0
+        self.current_fps = 0
+        
+        # Algorithmus-Information
+        self.algorithm_info = self._get_algorithm_info()
+    
+    def _get_algorithm_info(self):
+        """Gibt die Informationen zum Algorithmus zurück"""
+        if self.model is not None:
+            if isinstance(self.model, PPO):
+                return "PPO"
+            elif isinstance(self.model, A2C):
+                return "A2C"
+            elif isinstance(self.model, DQN):
+                return "DQN"
+        return "Kein Modell"
+    
     def reset_game(self):
         """Setzt das Spiel zurück"""
         self.observation, _ = self.env.reset()
@@ -157,6 +207,9 @@ class PongRLUI:
     
     def draw_scores(self) -> None:
         """Zeichnet die Punktestände"""
+        if not self.show_score:
+            return
+            
         myfont = pygame.font.SysFont("Comic Sans MS", 20)
         
         # Spielernamen basierend auf Modus bestimmen
@@ -186,6 +239,24 @@ class PongRLUI:
         # Rechter Spieler (Paddle 2)
         label2 = myfont.render(f"{right_player}: {self.env.game.r_score}", 1, self.BLUE)
         self.window.blit(label2, (470, 20))
+    
+    def draw_fps(self) -> None:
+        """Zeichnet die FPS-Anzeige"""
+        if not self.show_fps:
+            return
+            
+        myfont = pygame.font.SysFont("Comic Sans MS", 16)
+        fps_text = myfont.render(f"FPS: {self.current_fps}", 1, self.WHITE)
+        self.window.blit(fps_text, (10, self.height - 30))
+    
+    def draw_algorithm_info(self) -> None:
+        """Zeichnet die Algorithmus-Information"""
+        if not self.show_algorithm:
+            return
+            
+        myfont = pygame.font.SysFont("Comic Sans MS", 16)
+        algorithm_text = myfont.render(f"Algorithmus: {self.algorithm_info}", 1, self.YELLOW)
+        self.window.blit(algorithm_text, (10, 50))
     
     def draw_info(self) -> None:
         """Zeichnet zusätzliche Informationen"""
@@ -219,7 +290,9 @@ class PongRLUI:
         self.draw_ball()
         self.draw_paddles()
         self.draw_scores()
+        self.draw_algorithm_info()
         self.draw_info()
+        self.draw_fps()
     
     def handle_keydown(self, event) -> None:
         """Behandelt Tastendruck-Events"""
@@ -281,6 +354,7 @@ class PongRLUI:
         
         # Prüfe ob Episode beendet
         if terminated or truncated:
+            sleep(3)
             self.episodes_played += 1
             if self.env.game.r_score >= self.env.max_score:
                 self.total_wins += 1
@@ -319,7 +393,17 @@ class PongRLUI:
             
             # Display aktualisieren
             pygame.display.update()
-            self.fps.tick(60)
+            
+            # FPS berechnen und begrenzen
+            self.fps_counter += 1
+            self.fps_timer += self.fps.get_time()
+            
+            if self.fps_timer >= 1000:  # Jede Sekunde
+                self.current_fps = self.fps_counter
+                self.fps_counter = 0
+                self.fps_timer = 0
+            
+            self.fps.tick(self.target_fps)
         
         # Aufräumen
         pygame.display.quit()

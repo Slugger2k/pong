@@ -73,32 +73,52 @@ class PongGame:
         # Kollision mit oberer und unterer Wand
         if int(self.ball_pos[1]) <= self.ball_radius:
             self.ball_vel[1] = -self.ball_vel[1]
+            self.ball_pos[1] = self.ball_radius  # Verhindert, dass Ball in Wand stecken bleibt
         if int(self.ball_pos[1]) >= self.height + 1 - self.ball_radius:
             self.ball_vel[1] = -self.ball_vel[1]
+            self.ball_pos[1] = self.height - self.ball_radius  # Verhindert, dass Ball in Wand stecken bleibt
         
         # Kollision mit Paddle 1 (links)
-        if (int(self.ball_pos[0]) <= self.ball_radius + self.pad_width and 
-            int(self.ball_pos[1]) in range(
-                self.paddle1_pos[1] - self.half_pad_height, 
-                self.paddle1_pos[1] + self.half_pad_height, 1
-            )):
+        paddle1_left = self.paddle1_pos[0] - self.half_pad_width
+        paddle1_right = self.paddle1_pos[0] + self.half_pad_width
+        paddle1_top = self.paddle1_pos[1] - self.half_pad_height
+        paddle1_bottom = self.paddle1_pos[1] + self.half_pad_height
+        
+        # Prüfe ob Ball mit Paddle 1 kollidiert
+        if (self.ball_pos[0] - self.ball_radius <= paddle1_right and 
+            self.ball_pos[0] + self.ball_radius >= paddle1_left and
+            self.ball_pos[1] - self.ball_radius <= paddle1_bottom and
+            self.ball_pos[1] + self.ball_radius >= paddle1_top and
+            self.ball_vel[0] < 0):  # Ball bewegt sich nach links
+            # Kollision erkannt - Ball abprallen lassen
             self.ball_vel[0] = -self.ball_vel[0]
             self.ball_vel[0] *= 1.1
             self.ball_vel[1] *= 1.1
-        elif int(self.ball_pos[0]) <= self.ball_radius + self.pad_width:
+            # Ball aus Paddle herausdrücken
+            self.ball_pos[0] = paddle1_right + self.ball_radius
+        elif self.ball_pos[0] <= 0:  # Ball ist durch Paddle 1 durchgegangen
             self.r_score += 1
             self.ball_init(True)
         
         # Kollision mit Paddle 2 (rechts)
-        if (int(self.ball_pos[0]) >= self.width + 1 - self.ball_radius - self.pad_width and 
-            int(self.ball_pos[1]) in range(
-                self.paddle2_pos[1] - self.half_pad_height, 
-                self.paddle2_pos[1] + self.half_pad_height, 1
-            )):
+        paddle2_left = self.paddle2_pos[0] - self.half_pad_width
+        paddle2_right = self.paddle2_pos[0] + self.half_pad_width
+        paddle2_top = self.paddle2_pos[1] - self.half_pad_height
+        paddle2_bottom = self.paddle2_pos[1] + self.half_pad_height
+        
+        # Prüfe ob Ball mit Paddle 2 kollidiert
+        if (self.ball_pos[0] - self.ball_radius <= paddle2_right and 
+            self.ball_pos[0] + self.ball_radius >= paddle2_left and
+            self.ball_pos[1] - self.ball_radius <= paddle2_bottom and
+            self.ball_pos[1] + self.ball_radius >= paddle2_top and
+            self.ball_vel[0] > 0):  # Ball bewegt sich nach rechts
+            # Kollision erkannt - Ball abprallen lassen
             self.ball_vel[0] = -self.ball_vel[0]
             self.ball_vel[0] *= 1.1
             self.ball_vel[1] *= 1.1
-        elif int(self.ball_pos[0]) >= self.width + 1 - self.ball_radius - self.pad_width:
+            # Ball aus Paddle herausdrücken
+            self.ball_pos[0] = paddle2_left - self.ball_radius
+        elif self.ball_pos[0] >= self.width:  # Ball ist durch Paddle 2 durchgegangen
             self.l_score += 1
             self.ball_init(False)
     

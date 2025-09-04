@@ -8,15 +8,27 @@ import sys
 import numpy as np
 from pygame import *
 from pong_env import PongEnv
+from config_manager import get_config
 
 
 class PongDemoUI:
     """Demo-UI-Komponente für das Pong-Spiel mit zufälligem Agent"""
     
-    def __init__(self, width: int = 600, height: int = 400):
+    def __init__(self, width: int = None, height: int = None):
         pygame.init()
-        self.width = width
-        self.height = height
+        
+        # Konfiguration laden
+        config = get_config()
+        ui_config = config.get_ui_config()
+        
+        # UI-Einstellungen aus Konfiguration verwenden
+        self.width = width or ui_config.get('window_width', 600)
+        self.height = height or ui_config.get('window_height', 400)
+        self.target_fps = ui_config.get('fps', 60)
+        self.show_fps = ui_config.get('show_fps', True)
+        self.show_score = ui_config.get('show_score', True)
+        self.show_algorithm = ui_config.get('show_algorithm', True)
+        
         self.fps = pygame.time.Clock()
         
         # Farben
@@ -40,7 +52,7 @@ class PongDemoUI:
         pygame.display.set_caption("Pong - Demo: Scripted AI vs Zufälliger Agent")
         
         # Umgebung erstellen
-        self.env = PongEnv(width, height)
+        self.env = PongEnv(self.width, self.height)
         self.observation = None
         self.total_reward = 0
         self.episode_steps = 0
@@ -52,6 +64,11 @@ class PongDemoUI:
         # Statistiken
         self.episodes_played = 0
         self.total_wins = 0
+        
+        # FPS-Zähler
+        self.fps_counter = 0
+        self.fps_timer = 0
+        self.current_fps = 0
         
         print("Demo-Modus: Zufälliger Agent spielt gegen einfache AI")
         
@@ -127,6 +144,9 @@ class PongDemoUI:
     
     def draw_scores(self) -> None:
         """Zeichnet die Punktestände"""
+        if not self.show_score:
+            return
+            
         myfont = pygame.font.SysFont("Comic Sans MS", 20)
         
         # Demo-Modus: Scripted AI vs Zufälliger Agent
@@ -136,6 +156,24 @@ class PongDemoUI:
         # Zufälliger Agent Score (blau)
         label2 = myfont.render(f"Zufälliger Agent: {self.env.game.r_score}", 1, self.BLUE)
         self.window.blit(label2, (470, 20))
+    
+    def draw_fps(self) -> None:
+        """Zeichnet die FPS-Anzeige"""
+        if not self.show_fps:
+            return
+            
+        myfont = pygame.font.SysFont("Comic Sans MS", 16)
+        fps_text = myfont.render(f"FPS: {self.current_fps}", 1, self.WHITE)
+        self.window.blit(fps_text, (10, self.height - 30))
+    
+    def draw_algorithm_info(self) -> None:
+        """Zeichnet die Algorithmus-Information"""
+        if not self.show_algorithm:
+            return
+            
+        myfont = pygame.font.SysFont("Comic Sans MS", 16)
+        algorithm_text = myfont.render("Algorithmus: Zufälliger Agent (Demo)", 1, self.YELLOW)
+        self.window.blit(algorithm_text, (10, 50))
     
     def draw_info(self) -> None:
         """Zeichnet zusätzliche Informationen"""
@@ -173,7 +211,9 @@ class PongDemoUI:
         self.draw_ball()
         self.draw_paddles()
         self.draw_scores()
+        self.draw_algorithm_info()
         self.draw_info()
+        self.draw_fps()
     
     def handle_events(self) -> bool:
         """Behandelt alle Events und gibt True zurück, wenn das Spiel beendet werden soll"""
@@ -235,7 +275,17 @@ class PongDemoUI:
             
             # Display aktualisieren
             pygame.display.update()
-            self.fps.tick(60)
+            
+            # FPS berechnen und begrenzen
+            self.fps_counter += 1
+            self.fps_timer += self.fps.get_time()
+            
+            if self.fps_timer >= 1000:  # Jede Sekunde
+                self.current_fps = self.fps_counter
+                self.fps_counter = 0
+                self.fps_timer = 0
+            
+            self.fps.tick(self.target_fps)
         
         # Aufräumen
         pygame.display.quit()

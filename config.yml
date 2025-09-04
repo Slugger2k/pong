@@ -1,0 +1,159 @@
+# Pong RL-Agent Konfiguration
+# Diese Datei enthält alle Einstellungen für das Training und Testing der RL-Agenten
+
+# Allgemeine Einstellungen
+general:
+  # Maximale Anzahl von Trainings-Schritten
+  total_timesteps: 500000  # 0,5 Million Schritte
+  
+  # Anzahl von Test-Episoden
+  test_episodes: 10
+  
+  # Maximale Punktzahl pro Spiel
+  max_score: 11
+  
+  # Verzeichnisse
+  directories:
+    best_model: "./best_model_{algorithm}/"
+    checkpoints: "./checkpoints/"
+    logs: "./logs/"
+    tensorboard: "./tensorboard_logs/{algorithm}/"
+    final_models: "./"
+
+# Algorithmus-spezifische Hyperparameter
+algorithms:
+  ppo:
+    # Grundlegende Parameter
+    learning_rate: 4e-4
+    n_steps: 2048
+    batch_size: 64
+    n_epochs: 10
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.02
+    clip_range_vf: null
+    normalize_advantage: true
+    ent_coef: 2
+    vf_coef: 0.2
+    max_grad_norm: 0.2
+    use_sde: false
+    sde_sample_freq: -1
+    target_kl: null
+    device: "cpu"  # Erzwungen CPU für bessere Performance mit MLP-Policies
+    
+    # Netzwerk-Architektur
+    network_architecture:
+      pi: [64, 64]  # Policy-Netzwerk
+      vf: [64, 64]  # Value-Function-Netzwerk
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 2000  # Reduziert von 1000 auf 2000
+      save_freq: 10000  # Reduziert von 5000 auf 10000
+      name_prefix: "pong_model_ppo"
+  
+  a2c:
+    # Grundlegende Parameter - OPTIMIERT für Pong
+    learning_rate: 3e-3  # Reduziert von 7e-4 für stabileres Lernen
+    n_steps: 2048  # Erhöht von 500 für bessere Gradient-Schätzungen
+    gamma: 0.99  # Unverändert
+    gae_lambda: 0.95  # Geändert von 1.0 für bessere Advantage-Schätzung
+    ent_coef: 0.1  # Reduziert von 0.2 für weniger zufällige Aktionen
+    vf_coef: 0.5  # Erhöht von 0.25 für bessere Value-Function-Lernung
+    max_grad_norm: 0.5  # Unverändert
+    rms_prop_eps: 1e-5  # Unverändert
+    use_rms_prop: true  # Unverändert
+    use_sde: false  # Unverändert
+    sde_sample_freq: -1 # Unverändert
+    normalize_advantage: true  # Geändert von false für stabilere Updates
+    device: "cpu"  # Erzwungen CPU für bessere Performance mit MLP-Policies
+    
+    # Netzwerk-Architektur - ERWEITERT
+    network_architecture:
+      pi: [128, 128]  # Erhöht von [64, 64] für mehr Kapazität
+      vf: [128, 128]  # Erhöht von [64, 64] für mehr Kapazität
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 2000  # Reduziert von 1000 auf 2000
+      save_freq: 10000  # Reduziert von 5000 auf 10000
+      name_prefix: "pong_model_a2c"
+  
+  dqn:
+    # Grundlegende Parameter
+    learning_rate: 1e-4
+    buffer_size: 150000
+    learning_starts: 15000
+    batch_size: 64
+    tau: 0.005
+    gamma: 0.99
+    train_freq: 4
+    gradient_steps: 1
+    target_update_interval: 1
+    exploration_fraction: 0.2
+    exploration_initial_eps: 1.0
+    exploration_final_eps: 0.001
+    max_grad_norm: 10
+    
+    # Netzwerk-Architektur
+    network_architecture: [128, 128]  # Einfache Liste für DQN
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 5000  # Reduziert von 1000 auf 2000
+      save_freq: 100000  # Reduziert von 5000 auf 10000
+      name_prefix: "pong_model_dqn"
+
+# Training-Einstellungen
+training:
+  # Callback-Einstellungen
+  eval_callback:
+    deterministic: true
+    render: false
+  
+  # Checkpoint-Einstellungen
+  checkpoint_callback:
+    save_freq: 5000
+  
+  # Allgemeine Einstellungen
+  verbose: 1
+  progress_bar: true
+
+# Test-Einstellungen
+testing:
+  deterministic: true
+  render: false
+
+# UI-Einstellungen
+ui:
+  window_width: 800
+  window_height: 600
+  fps: 60
+  show_fps: true
+  show_score: true
+  show_algorithm: true
+
+# Logging-Einstellungen
+logging:
+  tensorboard: true
+  console: true
+  file: true
+  level: "INFO"
+
+# Umgebungs-Einstellungen
+environment:
+  # Pong-Spiel-Einstellungen
+  paddle_speed: 5
+  ball_speed: 3
+  paddle_height: 60
+  paddle_width: 10
+  ball_size: 10
+  screen_width: 800
+  screen_height: 600
+  
+  # Reward-Einstellungen - OPTIMIERT
+  reward_win: 1.0  # Reduziert von 10.0 für weniger extreme Rewards
+  reward_lose: -1.0  # Reduziert von -10.0 für weniger extreme Rewards
+  reward_hit: 0.5  # Erhöht von 0.1 für stärkere positive Verstärkung
+  reward_miss: -0.5  # Erhöht von -0.1 für stärkere negative Verstärkung
+  reward_step: -0.001  # Kleiner negativer Reward pro Schritt

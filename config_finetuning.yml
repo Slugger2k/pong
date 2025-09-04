@@ -1,0 +1,186 @@
+# Pong RL-Agent Finetuning Konfiguration
+# Diese Datei enthält optimierte Einstellungen für das Finetuning der RL-Agenten
+
+# Allgemeine Einstellungen
+general:
+  # Reduzierte Anzahl von Trainings-Schritten für Finetuning
+  total_timesteps: 5000000  # 100k Schritte für schnelles Finetuning
+  
+  # Anzahl von Test-Episoden
+  test_episodes: 30  # Mehr Episoden für bessere Evaluierung
+  
+  # Maximale Punktzahl pro Spiel
+  max_score: 11
+  
+  # Verzeichnisse
+  directories:
+    best_model: "./best_model_{algorithm}_finetuned/"
+    checkpoints: "./checkpoints_finetuned/"
+    logs: "./logs_finetuned/"
+    tensorboard: "./tensorboard_logs/{algorithm}_finetuned/"
+    final_models: "./"
+
+# Algorithmus-spezifische Hyperparameter - OPTIMIERT für Finetuning
+algorithms:
+  ppo:
+    # Grundlegende Parameter - FEINABSTIMMUNG
+    learning_rate: 1e-4  # Reduziert für stabileres Finetuning
+    n_steps: 1024  # Reduziert für häufigeres Update
+    batch_size: 32  # Kleinere Batches für bessere Generalisierung
+    n_epochs: 4  # Weniger Epochs um Overfitting zu vermeiden
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.1  # Reduziert für konservativere Updates
+    clip_range_vf: null
+    normalize_advantage: true
+    ent_coef: 0.01  # Reduziert für weniger Exploration
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+    use_sde: false
+    sde_sample_freq: -1
+    target_kl: 0.01  # KL-Divergenz-Limit für konservative Updates
+    device: "cpu"  # CPU für MLP-Policies
+    
+    # Netzwerk-Architektur - KLEINER für Finetuning
+    network_architecture:
+      pi: [64, 64]  # Reduziert von [128, 128]
+      vf: [64, 64]  # Reduziert von [128, 128]
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 1000  # Häufigere Evaluierung
+      save_freq: 5000  # Häufigere Checkpoints
+      name_prefix: "pong_model_ppo_finetuned"
+  
+  a2c:
+    # Grundlegende Parameter - FEINABSTIMMUNG
+    learning_rate: 1e-3  # Reduziert für stabileres Finetuning
+    n_steps: 1024  # Reduziert für häufigeres Update
+    gamma: 0.99
+    gae_lambda: 0.95
+    ent_coef: 0.01  # Reduziert für weniger Exploration
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+    rms_prop_eps: 1e-5
+    use_rms_prop: true
+    use_sde: false
+    sde_sample_freq: -1
+    normalize_advantage: true
+    device: "cpu"  # CPU für MLP-Policies
+    
+    # Netzwerk-Architektur - KLEINER für Finetuning
+    network_architecture:
+      pi: [64, 64]  # Reduziert von [128, 128]
+      vf: [64, 64]  # Reduziert von [128, 128]
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 1000  # Häufigere Evaluierung
+      save_freq: 5000  # Häufigere Checkpoints
+      name_prefix: "pong_model_a2c_finetuned"
+  
+  dqn:
+    # Grundlegende Parameter - FEINABSTIMMUNG
+    learning_rate: 2e-5  # Sehr kleine LR für konservatives Finetuning
+    buffer_size: 500000  # Kleinerer Buffer für schnelleres Lernen
+    learning_starts: 1  # Früherer Start
+    batch_size: 16  # Kleinere Batches
+    tau: 0.001  # Langsamere Target-Netzwerk-Updates
+    gamma: 0.99
+    train_freq: 1  # Häufigeres Training
+    gradient_steps: 1
+    target_update_interval: 1000  # Häufigere Target-Updates
+    exploration_fraction: 0.1  # Weniger Exploration
+    exploration_initial_eps: 0.1  # Niedrigerer Start
+    exploration_final_eps: 0.001
+    max_grad_norm: 1.0  # Reduziert für stabilere Updates
+    device: "cpu"  # CPU für MLP-Policies
+    
+    # Netzwerk-Architektur - KLEINER für Finetuning
+    network_architecture: [64, 64]  # Reduziert von [128, 128]
+    
+    # Callback-Einstellungen
+    callbacks:
+      eval_freq: 2000  # Häufigere Evaluierung
+      save_freq: 10000  # Häufigere Checkpoints
+      name_prefix: "pong_model_dqn_finetuned"
+
+# Training-Einstellungen - OPTIMIERT für Finetuning
+training:
+  # Callback-Einstellungen
+  eval_callback:
+    deterministic: true
+    render: false
+  
+  # Checkpoint-Einstellungen
+  checkpoint_callback:
+    save_freq: 5000
+  
+  # Allgemeine Einstellungen
+  verbose: 2  # Mehr Details für Finetuning
+  progress_bar: true
+
+# Test-Einstellungen - ERWEITERT für Finetuning
+testing:
+  deterministic: true
+  render: false
+  num_episodes: 50  # Mehr Episoden für bessere Evaluierung
+
+# UI-Einstellungen
+ui:
+  window_width: 800
+  window_height: 600
+  fps: 60
+  show_fps: true
+  show_score: true
+  show_algorithm: true
+
+# Logging-Einstellungen - ERWEITERT für Finetuning
+logging:
+  tensorboard: true
+  console: true
+  file: true
+  level: "DEBUG"  # Mehr Details für Finetuning
+
+# Umgebungs-Einstellungen - OPTIMIERT für Finetuning
+environment:
+  # Pong-Spiel-Einstellungen
+  paddle_speed: 5
+  ball_speed: 3
+  paddle_height: 60
+  paddle_width: 10
+  ball_size: 10
+  screen_width: 800
+  screen_height: 600
+  
+  # Reward-Einstellungen - FEINABSTIMMUNG
+  reward_win: 1.0
+  reward_lose: -1.0
+  reward_hit: 0.3  # Reduziert für subtilere Verstärkung
+  reward_miss: -0.3  # Reduziert für subtilere Bestrafung
+  reward_step: -0.0005  # Kleinerer negativer Reward pro Schritt
+
+# Finetuning-spezifische Einstellungen
+finetuning:
+  # Früher Stopp wenn keine Verbesserung
+  early_stopping:
+    enabled: true
+    patience: 10  # Anzahl Evaluierungen ohne Verbesserung
+    min_delta: 0.01  # Minimale Verbesserung
+  
+  # Learning Rate Scheduling
+  lr_scheduling:
+    enabled: true
+    initial_lr: 1e-3
+    final_lr: 1e-5
+    decay_steps: 50000
+  
+  # Gradient Clipping
+  gradient_clipping:
+    enabled: true
+    max_norm: 0.5
+  
+  # Regularisierung
+  regularization:
+    dropout_rate: 0.1
+    weight_decay: 1e-4

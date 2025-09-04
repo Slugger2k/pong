@@ -1,13 +1,36 @@
-import gymnasium as gym
+#!/usr/bin/env python3
+"""
+Pong-Umgebung für Reinforcement Learning
+"""
+
 import numpy as np
+import gymnasium as gym
 from gymnasium import spaces
+from stable_baselines3 import PPO, A2C, DQN
 from game_logic import PongGame
 import sys
-from stable_baselines3 import PPO
+
+
+def load_model_with_auto_detection(model_path):
+    """Lädt ein Modell und erkennt automatisch den Algorithmus"""
+    try:
+        # Versuche zuerst PPO
+        return PPO.load(model_path)
+    except Exception as e1:
+        try:
+            # Versuche A2C
+            return A2C.load(model_path)
+        except Exception as e2:
+            try:
+                # Versuche DQN
+                return DQN.load(model_path)
+            except Exception as e3:
+                # Wenn alle fehlschlagen, gib den ursprünglichen Fehler zurück
+                raise e1
 
 
 class PongEnv(gym.Env):
-    """Gymnasium-Umgebung für das Pong-Spiel mit Reinforcement Learning"""
+    """Pong-Umgebung für Reinforcement Learning"""
     
     def __init__(self, width: int = 600, height: int = 400, max_score: int = 1, 
                  max_steps: int = sys.maxsize, opponent_model_path: str = None):
@@ -38,7 +61,7 @@ class PongEnv(gym.Env):
         self.opponent_model = None
         if opponent_model_path:
             try:
-                self.opponent_model = PPO.load(opponent_model_path)
+                self.opponent_model = load_model_with_auto_detection(opponent_model_path)
                 print(f"Gegner-Modell erfolgreich aus {opponent_model_path} geladen")
             except Exception as e:
                 print(f"Fehler beim Laden des Gegner-Modells: {e}")
@@ -120,22 +143,42 @@ class PongEnv(gym.Env):
         """Berechnet den Reward basierend auf dem Spielzustand"""
         reward = 0
         
-        # Reward für Paddle-Kollision
+        # 1. Hauptrewards für wichtige Ereignisse
         current_paddle_hit = self._check_paddle_hit()
         if current_paddle_hit and not self.previous_paddle_hit:
-            reward += 1.0  # Positiver Reward für erfolgreiche Abwehr
+            # Basis-Reward für erfolgreiche Abwehr
+            reward += 1.0
+            # Zusätzliche Qualitätsbewertung
+            hit_quality = self._calculate_hit_quality()
+            reward += hit_quality
         self.previous_paddle_hit = current_paddle_hit
         
-        # Reward für Punktgewinn/Verlust
-        if self.game.r_score > self.previous_score:
-            reward += 10.0  # Großer positiver Reward für Sieg
-        elif self.game.l_score > self.previous_score:
-            reward -= 10.0  # Großer negativer Reward für Niederlage
+        # 2. Punktgewinn/Verlust (stärkste Rewards)
+        current_max_score = max(self.game.l_score, self.game.r_score)
+        if current_max_score > self.previous_score:
+            if self.game.r_score > self.game.l_score:
+                reward += 10.0  # Starker positiver Reward für Sieg
+            else:
+                reward -= 5.0   # Negativer Reward für Niederlage
+            self.previous_score = current_max_score
         
-        self.previous_score = max(self.game.l_score, self.game.r_score)
+        # 3. Vereinfachte Ball-Nähe-Bewertung
+        ball_x = self.game.ball_pos[0]
+        paddle_y = self.game.paddle2_pos[1]
+        ball_y = self.game.ball_pos[1]
+        ball_vel_x = self.game.ball_vel[0]
         
-        # Kleiner negativer Reward für jeden Zeitschritt (ermutigt schnelles Spiel)
-        reward -= 0.001
+        # Nur belohnen wenn Ball sich auf das Paddle zubewegt
+        if ball_vel_x > 0 and ball_x > self.width * 0.6:  # Ball bewegt sich nach rechts
+            distance_to_ball = abs(ball_y - paddle_y)
+            
+            # Einfache lineare Belohnung für Nähe
+            if distance_to_ball < 50:
+                proximity_reward = 0.1 * (1 - distance_to_ball / 50)
+                reward += proximity_reward
+        
+        # 4. Kleiner negativer Reward für jeden Zeitschritt (ermutigt schnelles Spiel)
+        reward -= 0.01
         
         return reward
     
@@ -152,6 +195,29 @@ class PongEnv(gym.Env):
             return True
         return False
     
+    def _calculate_hit_quality(self):
+        """Berechnet die Qualität des Paddle-Treffers basierend auf der Trefferposition"""
+        ball_y = self.game.ball_pos[1]
+        paddle_y = self.game.paddle2_pos[1]
+        
+        # Paddle-Höhe (angenommen 80 Pixel)
+        paddle_height = 80
+        
+        # Berechne relative Position des Treffers (0 = oberer Rand, 1 = unterer Rand)
+        relative_hit_position = (ball_y - (paddle_y - paddle_height/2)) / paddle_height
+        
+        # Begrenze auf gültigen Bereich [0, 1]
+        relative_hit_position = np.clip(relative_hit_position, 0, 1)
+        
+        # Berechne Abstand vom Zentrum (0.5 = perfektes Zentrum)
+        distance_from_center = abs(relative_hit_position - 0.5)
+        
+        # Qualitätsbewertung: Höchster Reward im Zentrum, exponentieller Abfall zu den Rändern
+        # Maximale Qualität: 0.3, minimale Qualität: 0.0
+        hit_quality = 0.3 * np.exp(-distance_from_center * 4)
+        
+        return hit_quality
+    
     def _is_terminated(self):
         """Prüft ob das Spiel beendet ist"""
         return (self.game.l_score >= self.max_score or 
@@ -167,6 +233,7 @@ class PongEnv(gym.Env):
             # Verwende geladenes Modell als Gegner
             opponent_obs = self._get_opponent_observation()
             try:
+                # Verwende deterministic=True für bessere Performance
                 action, _ = self.opponent_model.predict(opponent_obs, deterministic=True)
                 if action == 1:  # Hoch
                     self.game.set_paddle1_velocity(-8)
@@ -175,7 +242,10 @@ class PongEnv(gym.Env):
                 else:  # Nichts
                     self.game.set_paddle1_velocity(0)
             except Exception as e:
-                print(f"Fehler bei Modell-Vorhersage: {e}")
+                # Nur bei ersten Fehlern ausgeben, um Spam zu vermeiden
+                if not hasattr(self, '_opponent_error_reported'):
+                    print(f"Fehler bei Modell-Vorhersage: {e}")
+                    self._opponent_error_reported = True
                 # Fallback zu scripted AI
                 self._update_scripted_ai_paddle()
         else:
